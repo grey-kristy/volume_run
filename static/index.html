@@ -290,7 +290,7 @@
 
 <div class="view-bar">
   <button class="pill active" id="view-weeks" onclick="setView('weeks')">Weeks</button>
-  <button class="pill"        id="view-years" onclick="setView('years')">Years</button>
+  <button class="pill"        id="view-months" onclick="setView('months')">Months</button>
 </div>
 
 <div class="controls">
@@ -574,13 +574,13 @@
 
   function setView(v) {
     currentView = v;
-    ['weeks', 'years'].forEach(s =>
+    ['weeks', 'months'].forEach(s =>
       document.getElementById('view-' + s).classList.toggle('active', s === v));
     render();
   }
 
   function render() {
-    if (currentView === 'years') return renderMonths();
+    if (currentView === 'months') return renderMonths();
     document.getElementById('activeLabel').textContent = 'active weeks';
     const data = allData.filter(r => r.week.startsWith(currentYear + '-'));
     const container = document.getElementById('rows');
