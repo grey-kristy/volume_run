@@ -20,6 +20,12 @@ type WeekRow struct {
 	Hours float64 `json:"hours"`
 }
 
+type MonthRow struct {
+	Month string  `json:"month"` // "2026-03"
+	Km    float64 `json:"km"`
+	Hours float64 `json:"hours"`
+}
+
 type ActivityRow struct {
 	ID         string  `json:"id"`
 	Name       string  `json:"name"`
@@ -145,6 +151,43 @@ func (s *Store) WeeklySummary(sport string) ([]WeekRow, error) {
 		return nil, err
 	}
 	return fillEmptyWeeks(result, time.Now()), nil
+}
+
+// MonthlySummary returns km and hours grouped by calendar month ("2026-03"), newest first.
+// The month is taken from the activity's local start time.
+// sport must be "all", "running", "cycling", or "swimming".
+func (s *Store) MonthlySummary(sport string) ([]MonthRow, error) {
+	query := `
+		SELECT substr(started_at, 1, 7) AS month,
+		       ROUND(SUM(distance_km), 2),
+		       ROUND(SUM(duration_s) / 3600.0, 2)
+		FROM   activities
+		%s
+		GROUP  BY month
+		ORDER  BY month DESC`
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if sport == "" || sport == "all" {
+		rows, err = s.db.Query(fmt.Sprintf(query, ""))
+	} else {
+		rows, err = s.db.Query(fmt.Sprintf(query, "WHERE sport = ?"), sport)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var result []MonthRow
+	for rows.Next() {
+		var r MonthRow
+		if err := rows.Scan(&r.Month, &r.Km, &r.Hours); err != nil {
+			return nil, err
+		}
+		result = append(result, r)
+	}
+	return result, rows.Err()
 }
 
 // fillEmptyWeeks inserts zero rows for weeks without workouts, from the oldest

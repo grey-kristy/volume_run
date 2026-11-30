@@ -33,6 +33,17 @@
       min-height: 44px;
     }
 
+    .view-bar {
+      background: #fff;
+      border-bottom: 1px solid #e0e0e0;
+      padding: 10px 24px;
+      display: flex;
+      gap: 6px;
+    }
+
+    .row.static { cursor: default; }
+    .row.static:hover .week { color: inherit; }
+
     .sync-btn {
       background: #2563eb;
       color: #fff;
@@ -277,6 +288,11 @@
 
 <div class="year-bar" id="yearBar"></div>
 
+<div class="view-bar">
+  <button class="pill active" id="view-weeks" onclick="setView('weeks')">Weeks</button>
+  <button class="pill"        id="view-years" onclick="setView('years')">Years</button>
+</div>
+
 <div class="controls">
   <div class="btn-group">
     <button class="pill active" id="btn-all"     onclick="setFilter('all')">All</button>
@@ -297,7 +313,7 @@
   </div>
   <div>
     <span class="stat-val" id="totalWeeks">—</span>
-    <span class="stat-label">active weeks</span>
+    <span class="stat-label" id="activeLabel">active weeks</span>
   </div>
 </div>
 
@@ -336,6 +352,8 @@
   });
 
   let allData = [];
+  let monthData = [];
+  let currentView = 'weeks';
   let currentFilter = 'all';
   let currentMetric = 'km';
   let currentYear = String(new Date().getFullYear());
@@ -505,7 +523,65 @@
     </table>`;
   }
 
+  const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  // All months of currentYear (newest first), zero-filled; the current year stops at this month.
+  function yearMonths() {
+    const byMonth = Object.fromEntries(monthData.map(r => [r.month, r]));
+    const now = new Date();
+    const last = Number(currentYear) === now.getFullYear() ? now.getMonth() : 11;
+    const out = [];
+    for (let m = last; m >= 0; m--) {
+      const key = `${currentYear}-${String(m + 1).padStart(2, '0')}`;
+      out.push(byMonth[key] ?? { month: key, km: 0, hours: 0 });
+    }
+    return out;
+  }
+
+  function renderMonths() {
+    const container = document.getElementById('rows');
+    const data = yearMonths();
+    const hasData = monthData.some(r => r.month.startsWith(currentYear + '-'));
+
+    document.getElementById('totalVal').textContent   = hasData ? fmtTotal(data) : '—';
+    document.getElementById('totalLabel').textContent = currentMetric === 'km' ? 'total distance' : 'total time';
+    document.getElementById('activeLabel').textContent = 'active months';
+    const active = data.filter(r => r.km > 0 || r.hours > 0).length;
+    document.getElementById('totalWeeks').textContent = active ? active : '—';
+
+    if (!allData.length) {
+      container.innerHTML = '<div class="empty">No activities — click Sync to load.</div>';
+      return;
+    }
+    if (!hasData) {
+      container.innerHTML = '<div class="empty">No activities for ' + currentYear + '.</div>';
+      return;
+    }
+    const max = Math.max(...data.map(getValue));
+    container.innerHTML = data.map(row => {
+      const pct = max > 0 ? (getValue(row) / max * 100).toFixed(1) : 0;
+      const label = monthNames[Number(row.month.slice(5)) - 1] + ' ' + currentYear;
+      return `<div class="week-block">
+        <div class="row static">
+          <span class="toggle"></span>
+          <span class="week">${label}</span>
+          <span class="val">${fmtValue(row)}</span>
+          <div class="bar-wrap"><div class="bar-fill" style="width:${pct}%"></div></div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function setView(v) {
+    currentView = v;
+    ['weeks', 'years'].forEach(s =>
+      document.getElementById('view-' + s).classList.toggle('active', s === v));
+    render();
+  }
+
   function render() {
+    if (currentView === 'years') return renderMonths();
+    document.getElementById('activeLabel').textContent = 'active weeks';
     const data = allData.filter(r => r.week.startsWith(currentYear + '-'));
     const container = document.getElementById('rows');
     expandedWeek = null;
@@ -554,8 +630,12 @@
 
   async function fetchData() {
     try {
-      const res = await fetch('/api/weeks?sport=' + currentFilter);
-      allData = await res.json();
+      const [wRes, mRes] = await Promise.all([
+        fetch('/api/weeks?sport=' + currentFilter),
+        fetch('/api/months?sport=' + currentFilter),
+      ]);
+      allData = await wRes.json();
+      monthData = await mRes.json();
 
       const years = [...new Set(allData.map(r => r.week.split('-W')[0]))].sort().reverse();
       if (years.length && !years.includes(currentYear)) currentYear = years[0];

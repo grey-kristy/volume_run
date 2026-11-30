@@ -34,6 +34,7 @@ func main() {
 	mux.HandleFunc("/api/status", handlers.Status(gc))
 	mux.HandleFunc("/api/key", handlers.SetKey(gc))
 	mux.HandleFunc("/api/weeks", handlers.Weeks(st))
+	mux.HandleFunc("/api/months", handlers.Months(st))
 	mux.HandleFunc("/api/sync", handlers.Sync(st, gc))
 	mux.HandleFunc("/api/activities", handlers.Activities(st))
 
