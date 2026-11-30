@@ -6,7 +6,7 @@ PKG     := ./cmd/cli
 # and every target cross-compiles with plain `go build`.
 export CGO_ENABLED := 0
 
-.PHONY: build mac linux clean
+.PHONY: build mac linux release clean
 
 build: mac linux
 
@@ -29,6 +29,15 @@ $(BIN_DIR)/$(APP)-amd64: FORCE
 $(BIN_DIR)/$(APP)_linux: FORCE
 	@mkdir -p $(BIN_DIR)
 	GOOS=linux GOARCH=amd64 go build -o $@ $(PKG)
+
+# Usage: make release VERSION=v0.1.0
+# Builds the binaries and publishes them as a GitHub Release (needs the gh CLI, logged in).
+release: build
+	@test -n "$(VERSION)" || { echo "usage: make release VERSION=v0.1.0"; exit 1; }
+	@git diff --quiet HEAD || { echo "commit your changes first"; exit 1; }
+	@test -z "$$(git log @{u}..HEAD --oneline)" || { echo "push your commits first"; exit 1; }
+	gh release create $(VERSION) $(BIN_DIR)/$(APP)_macos $(BIN_DIR)/$(APP)_linux \
+		--target $$(git rev-parse HEAD) --title $(VERSION) --generate-notes
 
 clean:
 	rm -rf $(BIN_DIR)

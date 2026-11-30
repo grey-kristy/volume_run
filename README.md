@@ -1,16 +1,42 @@
 # Volume RUN
 
-Volume run as a simple program that get all your workouts from Garmin Connect site and show 
-your weekly volumes for running/cycling/swiming
+Volume RUN is a simple program that gets all your workouts from the Garmin Connect site and shows
+your weekly and monthly volumes for running, cycling and swimming.
 
-To run:
+## Download
 
-1. git clone https://github.com/grey-kristy/volume_run.git
-2. cd volume_run
-3. go run ./cmd/cli/main.go
+- macOS (Intel and Apple Silicon): [vlrun_macos](https://github.com/grey-kristy/volume_run/releases/latest/download/vlrun_macos)
+- Linux (x86_64): [vlrun_linux](https://github.com/grey-kristy/volume_run/releases/latest/download/vlrun_linux)
+
+All versions are on the [Releases](https://github.com/grey-kristy/volume_run/releases) page.
+
+Before the first run, make the file executable:
+
+```
+chmod +x vlrun_macos
+```
+
+On macOS the binary is not signed, so macOS blocks it the first time. Either right-click it and choose
+Open, or remove the quarantine flag:
+
+```
+xattr -d com.apple.quarantine vlrun_macos
+```
+
+Then run `./vlrun_macos` (or `./vlrun_linux`) and open http://localhost:8080/
+
+Your data is stored in `~/.vlrun/garmin.db`.
+
+## Run from source
+
+Requires [Go](https://go.dev/dl/).
+
+1. `git clone https://github.com/grey-kristy/volume_run.git`
+2. `cd volume_run`
+3. `go run ./cmd/cli`
 4. open http://localhost:8080/
 
-## Compiled binaries
+## Build
 
-Mac OS [vlrun](build/vlrun_macos)
-Linux [vlrun](build/vlrun_linux)
+- `make build` builds `bin/vlrun_macos` and `bin/vlrun_linux`
+- `make release VERSION=v0.1.0` builds and publishes a GitHub Release (needs the [gh](https://cli.github.com/) CLI)
