@@ -1,7 +1,7 @@
 # Volume RUN
 
-Volume RUN is a simple program that gets all your workouts from the Garmin Connect site and shows
-your weekly and monthly volumes for running, cycling and swimming.
+**Volume RUN** as a simple program that get all your workouts from [Garmin Connect](https://connect.garmin.com/app/settings/personalApiToken)
+site and show your weekly volumes for running/cycling/swiming
 
 ## Download
 
