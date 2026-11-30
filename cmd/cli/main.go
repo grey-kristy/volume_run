@@ -10,11 +10,12 @@ import (
 	"volume_run/internal/garmin"
 	"volume_run/internal/handlers"
 	"volume_run/internal/store"
+	"volume_run/static"
 )
 
 func main() {
 	addr   := flag.String("addr", ":8080", "listen address")
-	dbPath := flag.String("db", "./db/garmin.db", "SQLite database path")
+	dbPath := flag.String("db", defaultDBPath(), "SQLite database path")
 	flag.Parse()
 
 	if err := os.MkdirAll(filepath.Dir(*dbPath), 0755); err != nil {
@@ -30,7 +31,7 @@ func main() {
 	gc := garmin.NewClient()
 
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServer(http.Dir("static")))
+	mux.Handle("/", http.FileServerFS(static.FS))
 	mux.HandleFunc("/api/status", handlers.Status(gc))
 	mux.HandleFunc("/api/key", handlers.SetKey(gc))
 	mux.HandleFunc("/api/weeks", handlers.Weeks(st))
@@ -42,4 +43,14 @@ func main() {
 	if err := http.ListenAndServe(*addr, mux); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// defaultDBPath returns $HOME/.vlrun/garmin.db where $HOME is set (macOS, Linux),
+// and ./.vlrun/garmin.db otherwise (e.g. Windows).
+func defaultDBPath() string {
+	dir := ".vlrun"
+	if home := os.Getenv("HOME"); home != "" {
+		dir = filepath.Join(home, ".vlrun")
+	}
+	return filepath.Join(dir, "garmin.db")
 }

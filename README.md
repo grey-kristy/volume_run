@@ -7,3 +7,5 @@ To run:
 2. cd volume_run
 3. go run ./cmd/cli/main.go
 4. open http://localhost:8080/
+
+Compiled binaries
