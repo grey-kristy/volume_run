@@ -18,12 +18,21 @@ type WeekRow struct {
 	Week  string  `json:"week"`
 	Km    float64 `json:"km"`
 	Hours float64 `json:"hours"`
+	Count int     `json:"count"` // number of workouts
 }
 
 type MonthRow struct {
 	Month string  `json:"month"` // "2026-03"
 	Km    float64 `json:"km"`
 	Hours float64 `json:"hours"`
+	Count int     `json:"count"` // number of workouts
+}
+
+type SportRow struct {
+	Sport string  `json:"sport"` // "running" | "cycling" | "swimming" | "other"
+	Km    float64 `json:"km"`
+	Hours float64 `json:"hours"`
+	Count int     `json:"count"`
 }
 
 type ActivityRow struct {
@@ -118,7 +127,8 @@ func (s *Store) WeeklySummary(sport string) ([]WeekRow, error) {
 		rows, err = s.db.Query(`
 			SELECT week,
 			       ROUND(SUM(distance_km), 2),
-			       ROUND(SUM(duration_s) / 3600.0, 2)
+			       ROUND(SUM(duration_s) / 3600.0, 2),
+			       COUNT(*)
 			FROM   activities
 			GROUP  BY week
 			ORDER  BY week DESC
@@ -127,7 +137,8 @@ func (s *Store) WeeklySummary(sport string) ([]WeekRow, error) {
 		rows, err = s.db.Query(`
 			SELECT week,
 			       ROUND(SUM(distance_km), 2),
-			       ROUND(SUM(duration_s) / 3600.0, 2)
+			       ROUND(SUM(duration_s) / 3600.0, 2),
+			       COUNT(*)
 			FROM   activities
 			WHERE  sport = ?
 			GROUP  BY week
@@ -142,7 +153,7 @@ func (s *Store) WeeklySummary(sport string) ([]WeekRow, error) {
 	var result []WeekRow
 	for rows.Next() {
 		var r WeekRow
-		if err := rows.Scan(&r.Week, &r.Km, &r.Hours); err != nil {
+		if err := rows.Scan(&r.Week, &r.Km, &r.Hours, &r.Count); err != nil {
 			return nil, err
 		}
 		result = append(result, r)
@@ -160,7 +171,8 @@ func (s *Store) MonthlySummary(sport string) ([]MonthRow, error) {
 	query := `
 		SELECT substr(started_at, 1, 7) AS month,
 		       ROUND(SUM(distance_km), 2),
-		       ROUND(SUM(duration_s) / 3600.0, 2)
+		       ROUND(SUM(duration_s) / 3600.0, 2),
+		       COUNT(*)
 		FROM   activities
 		%s
 		GROUP  BY month
@@ -182,7 +194,34 @@ func (s *Store) MonthlySummary(sport string) ([]MonthRow, error) {
 	var result []MonthRow
 	for rows.Next() {
 		var r MonthRow
-		if err := rows.Scan(&r.Month, &r.Km, &r.Hours); err != nil {
+		if err := rows.Scan(&r.Month, &r.Km, &r.Hours, &r.Count); err != nil {
+			return nil, err
+		}
+		result = append(result, r)
+	}
+	return result, rows.Err()
+}
+
+// MonthSports returns km, hours and workout count per sport for one month ("2026-03").
+func (s *Store) MonthSports(month string) ([]SportRow, error) {
+	rows, err := s.db.Query(`
+		SELECT sport,
+		       ROUND(SUM(distance_km), 2),
+		       ROUND(SUM(duration_s) / 3600.0, 2),
+		       COUNT(*)
+		FROM   activities
+		WHERE  substr(started_at, 1, 7) = ?
+		GROUP  BY sport
+		ORDER  BY sport`, month)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var result []SportRow
+	for rows.Next() {
+		var r SportRow
+		if err := rows.Scan(&r.Sport, &r.Km, &r.Hours, &r.Count); err != nil {
 			return nil, err
 		}
 		result = append(result, r)

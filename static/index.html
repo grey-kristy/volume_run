@@ -41,9 +41,6 @@
       gap: 6px;
     }
 
-    .row.static { cursor: default; }
-    .row.static:hover .week { color: inherit; }
-
     .sync-btn {
       background: #2563eb;
       color: #fff;
@@ -166,6 +163,17 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .count {
+      width: 32px;
+      flex-shrink: 0;
+      text-align: right;
+      font-size: 0.8rem;
+      color: #6b7280;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .val.secondary { color: #6b7280; font-weight: 400; }
+
     .bar-wrap {
       flex: 1;
       height: 14px;
@@ -250,6 +258,43 @@
     }
     .modal input[type=text]:focus { border-color: #2563eb; }
 
+    .month-modal { position: relative; padding: 24px; }
+    .month-modal h2 { margin-bottom: 14px; }
+    .modal-close {
+      position: absolute;
+      top: 12px;
+      right: 14px;
+      border: none;
+      background: none;
+      font-size: 1.3rem;
+      line-height: 1;
+      color: #9ca3af;
+      cursor: pointer;
+    }
+    .modal-close:hover { color: #374151; }
+    .month-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .month-table th {
+      font-size: 0.68rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #9ca3af;
+      text-align: right;
+      padding: 6px 8px;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    .month-table td {
+      text-align: right;
+      padding: 8px;
+      border-bottom: 1px solid #f3f4f6;
+      font-variant-numeric: tabular-nums;
+      color: #374151;
+    }
+    .month-table th:first-child,
+    .month-table td:first-child { text-align: left; }
+    .month-table tr.total td { font-weight: 600; color: #111827; }
+    .month-table tr:last-child td { border-bottom: none; }
+
     .modal-footer { display: flex; justify-content: flex-end; }
 
     .modal-err {
@@ -281,6 +326,14 @@
   </div>
 </div>
 
+<div class="overlay" id="monthOverlay" onclick="if (event.target === this) closeMonth()">
+  <div class="modal month-modal">
+    <button class="modal-close" onclick="closeMonth()" aria-label="Close">×</button>
+    <h2 id="monthTitle"></h2>
+    <div id="monthBody"></div>
+  </div>
+</div>
+
 <header>
   <h1>Training Volume</h1>
   <button class="sync-btn" id="syncBtn" onclick="sync()">Sync</button>
@@ -300,16 +353,20 @@
     <button class="pill"        id="btn-cycling" onclick="setFilter('cycling')">Biking</button>
     <button class="pill"        id="btn-swimming" onclick="setFilter('swimming')">Swimming</button>
   </div>
-  <div class="btn-group">
-    <button class="pill active" id="metric-km"    onclick="setMetric('km')">Distance</button>
-    <button class="pill"        id="metric-hours" onclick="setMetric('hours')">Time</button>
-  </div>
 </div>
 
 <div class="summary">
   <div>
-    <span class="stat-val" id="totalVal">—</span>
-    <span class="stat-label" id="totalLabel">total</span>
+    <span class="stat-val" id="totalCount">—</span>
+    <span class="stat-label">workouts</span>
+  </div>
+  <div>
+    <span class="stat-val" id="totalKm">—</span>
+    <span class="stat-label">total distance</span>
+  </div>
+  <div>
+    <span class="stat-val" id="totalHours">—</span>
+    <span class="stat-label">total time</span>
   </div>
   <div>
     <span class="stat-val" id="totalWeeks">—</span>
@@ -355,7 +412,6 @@
   let monthData = [];
   let currentView = 'weeks';
   let currentFilter = 'all';
-  let currentMetric = 'km';
   let currentYear = String(new Date().getFullYear());
   let expandedWeek = null;
 
@@ -373,19 +429,23 @@
   }
 
   function fmtKm(km) {
-    return (km > 100 ? Math.round(km) : km.toFixed(1)) + ' km';
+    return (km > 15 ? Math.round(km) : km.toFixed(1)) + ' km';
   }
 
-  function fmtValue(row) {
-    if (currentMetric === 'km') return fmtKm(row.km);
-    const totalMin = Math.round(row.hours * 60);
+  function fmtCount(n) {
+    return n ? String(n) : '';
+  }
+
+  function fmtHours(hours) {
+    const totalMin = Math.round(hours * 60);
     const h = Math.floor(totalMin / 60);
     const m = totalMin % 60;
     return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
   }
 
+  // Bars are scaled by distance.
   function getValue(row) {
-    return currentMetric === 'km' ? row.km : row.hours;
+    return row.km;
   }
 
   function buildYearButtons(years) {
@@ -401,14 +461,13 @@
     render();
   }
 
-  function fmtTotal(data) {
-    if (currentMetric === 'km') {
-      return fmtKm(data.reduce((s, r) => s + r.km, 0));
-    }
-    const totalHours = data.reduce((s, r) => s + r.hours, 0);
-    const h = Math.floor(totalHours);
-    const m = Math.round((totalHours - h) * 60);
-    return `${h}:${String(m).padStart(2, '0')}`;
+  function setTotals(data, hasData) {
+    const km    = data.reduce((s, r) => s + r.km, 0);
+    const hours = data.reduce((s, r) => s + r.hours, 0);
+    const count = data.reduce((s, r) => s + (r.count || 0), 0);
+    document.getElementById('totalCount').textContent = hasData ? count : '—';
+    document.getElementById('totalKm').textContent    = hasData ? fmtKm(km) : '—';
+    document.getElementById('totalHours').textContent = hasData ? fmtHours(hours) : '—';
   }
 
   const sportNames = {
@@ -533,7 +592,7 @@
     const out = [];
     for (let m = last; m >= 0; m--) {
       const key = `${currentYear}-${String(m + 1).padStart(2, '0')}`;
-      out.push(byMonth[key] ?? { month: key, km: 0, hours: 0 });
+      out.push(byMonth[key] ?? { month: key, km: 0, hours: 0, count: 0 });
     }
     return out;
   }
@@ -543,8 +602,7 @@
     const data = yearMonths();
     const hasData = monthData.some(r => r.month.startsWith(currentYear + '-'));
 
-    document.getElementById('totalVal').textContent   = hasData ? fmtTotal(data) : '—';
-    document.getElementById('totalLabel').textContent = currentMetric === 'km' ? 'total distance' : 'total time';
+    setTotals(data, hasData);
     document.getElementById('activeLabel').textContent = 'active months';
     const active = data.filter(r => r.km > 0 || r.hours > 0).length;
     document.getElementById('totalWeeks').textContent = active ? active : '—';
@@ -562,15 +620,71 @@
       const pct = max > 0 ? (getValue(row) / max * 100).toFixed(1) : 0;
       const label = monthNames[Number(row.month.slice(5)) - 1] + ' ' + currentYear;
       return `<div class="week-block">
-        <div class="row static">
+        <div class="row" onclick="openMonth('${row.month}')">
           <span class="toggle"></span>
           <span class="week">${label}</span>
-          <span class="val">${fmtValue(row)}</span>
+          <span class="count">${fmtCount(row.count)}</span>
+          <span class="val">${fmtKm(row.km)}</span>
+          <span class="val secondary">${fmtHours(row.hours)}</span>
           <div class="bar-wrap"><div class="bar-fill" style="width:${pct}%"></div></div>
         </div>
       </div>`;
     }).join('');
   }
+
+  async function openMonth(month) {
+    const label = new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1)
+      .toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    document.getElementById('monthTitle').textContent = label;
+    const body = document.getElementById('monthBody');
+    body.innerHTML = '<div class="detail-loading">Loading…</div>';
+    document.getElementById('monthOverlay').classList.add('visible');
+
+    let rows;
+    try {
+      const res = await fetch('/api/month?month=' + month);
+      if (!res.ok) throw new Error(await res.text());
+      rows = await res.json();
+    } catch (e) {
+      body.innerHTML = '<div class="detail-loading">Failed to load: ' + e.message + '</div>';
+      return;
+    }
+
+    const bySport = Object.fromEntries(rows.map(r => [r.sport, r]));
+    const empty = { count: 0, km: 0, hours: 0 };
+    const total = rows.reduce((t, r) => ({
+      count: t.count + r.count, km: t.km + r.km, hours: t.hours + r.hours,
+    }), { ...empty });
+
+    const lines = [
+      ['Total', total, false, 'total'],
+      ['Running', bySport.running ?? empty, false],
+      ['Biking', bySport.cycling ?? empty, false],
+      ['Swimming', bySport.swimming ?? empty, true],
+    ];
+    if (bySport.other) lines.push(['Other', bySport.other, false]);
+
+    const dist = (r, swim) => !r.count ? '—'
+      : swim ? `${Math.round(r.km * 1000)} m` : fmtKm(r.km);
+
+    body.innerHTML = `<table class="month-table">
+      <thead><tr><th></th><th>Workouts</th><th>Distance</th><th>Time</th></tr></thead>
+      <tbody>${lines.map(([name, r, swim, cls]) => `<tr class="${cls ?? ''}">
+        <td>${name}</td>
+        <td>${r.count || '—'}</td>
+        <td>${dist(r, swim)}</td>
+        <td>${r.count ? fmtHours(r.hours) : '—'}</td>
+      </tr>`).join('')}</tbody>
+    </table>`;
+  }
+
+  function closeMonth() {
+    document.getElementById('monthOverlay').classList.remove('visible');
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeMonth();
+  });
 
   function setView(v) {
     currentView = v;
@@ -586,8 +700,7 @@
     const container = document.getElementById('rows');
     expandedWeek = null;
 
-    document.getElementById('totalVal').textContent   = data.length ? fmtTotal(data) : '—';
-    document.getElementById('totalLabel').textContent = currentMetric === 'km' ? 'total distance' : 'total time';
+    setTotals(data, data.length > 0);
     const activeWeeks = data.filter(r => r.km > 0 || r.hours > 0).length;
     document.getElementById('totalWeeks').textContent = activeWeeks ? activeWeeks : '—';
 
@@ -606,7 +719,9 @@
         <div class="row" onclick="toggleDetail('${row.week}')">
           <span class="toggle" id="toggle-${row.week}">›</span>
           <span class="week">${fmtWeek(row.week)}</span>
-          <span class="val">${fmtValue(row)}</span>
+          <span class="count">${fmtCount(row.count)}</span>
+          <span class="val">${fmtKm(row.km)}</span>
+          <span class="val secondary">${fmtHours(row.hours)}</span>
           <div class="bar-wrap"><div class="bar-fill" style="width:${pct}%"></div></div>
         </div>
         <div class="detail" id="detail-${row.week}"></div>
@@ -619,13 +734,6 @@
     ['all', 'running', 'cycling', 'swimming'].forEach(s =>
       document.getElementById('btn-' + s).classList.toggle('active', s === f));
     fetchData();
-  }
-
-  function setMetric(m) {
-    currentMetric = m;
-    ['km', 'hours'].forEach(s =>
-      document.getElementById('metric-' + s).classList.toggle('active', s === m));
-    render();
   }
 
   async function fetchData() {
