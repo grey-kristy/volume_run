@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Training Volume Tracker</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/run-volume-v-green-32.png">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -133,6 +134,7 @@
       color: #374151;
       border-bottom: 1px solid #f3f4f6;
     }
+    .detail-table tr.empty-day td { color: #9ca3af; }
     .detail-table tr:last-child td { border-bottom: none; }
     .detail-table tbody tr:hover td { background: #f0f4ff; }
     .detail-table th:nth-child(4),
@@ -491,8 +493,17 @@
       ?? typeKey.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   }
 
+  // started_at is the local start time labelled as UTC, so format it without shifting time zones.
   function fmtActivityDate(startedAt) {
-    return new Date(startedAt).toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
+    const d = new Date(startedAt);
+    const date = d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', timeZone: 'UTC' });
+    const weekday = d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+    return `${date}, ${weekday}`;
+  }
+
+  // Local calendar date as "2026-03-09".
+  function isoDate(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
   function fmtDuration(seconds) {
@@ -562,13 +573,24 @@
     const res = await fetch(`/api/activities?week=${isoWeek}&sport=${currentFilter}`);
     const acts = await res.json();
 
-    if (!acts.length) {
-      detail.innerHTML = '<div class="detail-loading">No activities.</div>';
-      return;
+    // One entry per day of the week (up to today): its workouts, or a placeholder row.
+    const byDay = {};
+    acts.forEach(a => (byDay[a.started_at.slice(0, 10)] ??= []).push(a));
+    const monday = isoWeekMonday(isoWeek);
+    const today = isoDate(new Date());
+    const items = [];
+    for (let i = 0; i < 7; i++) {
+      const day = isoDate(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i));
+      if (byDay[day]) items.push(...byDay[day]);
+      else if (day <= today) items.push({ emptyDay: day });
     }
+
     detail.innerHTML = `<table class="detail-table">
       <thead><tr><th>Date</th><th>Sport</th><th>Name</th><th>Duration</th><th>Distance</th><th>Pace</th><th>Speed</th><th>Avg HR</th><th>Max HR</th></tr></thead>
-      <tbody>${acts.map(a => `<tr>
+      <tbody>${items.map(a => a.emptyDay ? `<tr class="empty-day">
+        <td>${fmtActivityDate(a.emptyDay)}</td>
+        ${'<td>—</td>'.repeat(8)}
+      </tr>` : `<tr>
         <td>${fmtActivityDate(a.started_at)}</td>
         <td>${prettifySport(a.type_key)}</td>
         <td>${a.name || '—'}</td>

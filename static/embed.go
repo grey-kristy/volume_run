@@ -3,5 +3,5 @@ package static
 
 import "embed"
 
-//go:embed index.html
+//go:embed index.html run-volume-v-green-32.png
 var FS embed.FS
