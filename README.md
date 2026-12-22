@@ -3,6 +3,8 @@
 **Volume RUN** as a simple program that get all your workouts from [Garmin Connect](https://connect.garmin.com/app/settings/personalApiToken)
 site and show your weekly volumes for running/cycling/swiming
 
+![Volume RUN screenshot](static/screen1.png)
+
 ## Download
 
 - macOS (Intel and Apple Silicon): [vlrun_macos](https://github.com/grey-kristy/volume_run/releases/latest/download/vlrun_macos)
