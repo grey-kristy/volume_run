@@ -283,6 +283,49 @@
     }
     .modal input[type=text]:focus { border-color: #2563eb; }
 
+    .icon-btn {
+      border: 1.5px solid #d1d5db;
+      background: transparent;
+      border-radius: 8px;
+      width: 34px;
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #6b7280;
+      cursor: pointer;
+    }
+    .icon-btn svg { width: 16px; height: 16px; }
+    .icon-btn:hover { border-color: #2563eb; color: #2563eb; }
+
+    .modal.chart-modal { position: relative; padding: 24px 16px 16px; max-width: 900px; width: calc(100% - 32px); }
+    .chart-modal h2 { margin-bottom: 2px; }
+    .chart-sub { font-size: 0.78rem; color: #6b7280; margin-bottom: 12px; }
+    .chart-modal .btn-group { margin-bottom: 12px; }
+    .chart-wrap { position: relative; }
+    .chart-wrap svg { display: block; width: 100%; height: auto; }
+    .chart-wrap .grid { stroke: #f3f4f6; stroke-width: 1; }
+    .chart-wrap .axis { stroke: #d1d5db; stroke-width: 1; }
+    .chart-wrap .tick { font-size: 11px; fill: #9ca3af; font-variant-numeric: tabular-nums; }
+    .chart-wrap .bar { fill: #16a34a; }
+    .chart-wrap .hit { fill: transparent; cursor: default; }
+    .chart-wrap .hit:hover + .bar, .chart-wrap .bar.hover { fill: #15803d; }
+    .chart-tip {
+      position: absolute;
+      pointer-events: none;
+      background: #111827;
+      color: #fff;
+      font-size: 0.75rem;
+      line-height: 1.4;
+      padding: 6px 9px;
+      border-radius: 6px;
+      white-space: nowrap;
+      transform: translate(-50%, calc(-100% - 8px));
+      display: none;
+      font-variant-numeric: tabular-nums;
+    }
+    .chart-tip b { font-weight: 600; }
+
     .month-modal { position: relative; padding: 24px; }
     .month-modal h2 { margin-bottom: 14px; }
     .modal-close {
@@ -351,6 +394,19 @@
   </div>
 </div>
 
+<div class="overlay" id="chartOverlay" onclick="if (event.target === this) closeChart()">
+  <div class="modal chart-modal">
+    <button class="modal-close" onclick="closeChart()" aria-label="Close">×</button>
+    <h2 id="chartTitle"></h2>
+    <div class="chart-sub" id="chartSub"></div>
+    <div class="btn-group">
+      <button class="pill active" id="chart-km"    onclick="setChartMetric('km')">Distance</button>
+      <button class="pill"        id="chart-hours" onclick="setChartMetric('hours')">Time</button>
+    </div>
+    <div class="chart-wrap" id="chartWrap"></div>
+  </div>
+</div>
+
 <div class="overlay" id="monthOverlay" onclick="if (event.target === this) closeMonth()">
   <div class="modal month-modal">
     <button class="modal-close" onclick="closeMonth()" aria-label="Close">×</button>
@@ -378,6 +434,10 @@
     <button class="pill"        id="btn-cycling" onclick="setFilter('cycling')">Biking</button>
     <button class="pill"        id="btn-swimming" onclick="setFilter('swimming')">Swimming</button>
   </div>
+  <button class="icon-btn" onclick="openChart()" title="Volume chart" aria-label="Show volume chart">
+    <!-- Lucide "chart-column" icon, ISC license -->
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+  </button>
 </div>
 
 <div class="summary">
@@ -747,12 +807,130 @@
     </table>`;
   }
 
+  let chartMetric = 'km';
+
+  // Rows for the chart, oldest first: weeks or months of the selected year, current sport filter.
+  function chartRows() {
+    if (currentView === 'months') {
+      return yearMonths().reverse().map(r => ({
+        ...r, label: monthNames[Number(r.month.slice(5)) - 1], title: monthNames[Number(r.month.slice(5)) - 1] + ' ' + currentYear,
+      }));
+    }
+    return allData.filter(r => r.week.startsWith(currentYear + '-')).reverse().map(r => {
+      const d = isoWeekMonday(r.week);
+      return { ...r, date: d, label: d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' }), title: 'Week of ' + fmtWeek(r.week) };
+    });
+  }
+
+  // Round an axis maximum up to 1, 2, 2.5 or 5 x 10^n and return ~4 tick steps.
+  function niceTicks(max) {
+    if (max <= 0) return { top: 1, step: 0.25 };
+    const raw = max / 4;
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
+    return { top: Math.ceil(max / step) * step, step };
+  }
+
+  function openChart() {
+    document.getElementById('chartOverlay').classList.add('visible');
+    renderChart();
+  }
+
+  function closeChart() {
+    document.getElementById('chartOverlay').classList.remove('visible');
+  }
+
+  function setChartMetric(m) {
+    chartMetric = m;
+    ['km', 'hours'].forEach(x =>
+      document.getElementById('chart-' + x).classList.toggle('active', x === m));
+    renderChart();
+  }
+
+  function renderChart() {
+    const sport = { all: 'All sports', running: 'Running', cycling: 'Biking', swimming: 'Swimming' }[currentFilter];
+    const unit = currentView === 'months' ? 'Monthly' : 'Weekly';
+    document.getElementById('chartTitle').textContent = `${unit} ${chartMetric === 'km' ? 'distance' : 'time'}, ${currentYear}`;
+    document.getElementById('chartSub').textContent = sport;
+
+    const wrap = document.getElementById('chartWrap');
+    const rows = chartRows();
+    if (!rows.length) {
+      wrap.innerHTML = '<div class="detail-loading">No activities for ' + currentYear + '.</div>';
+      return;
+    }
+
+    const val = r => chartMetric === 'km' ? r.km : r.hours;
+    const W = Math.max(320, wrap.clientWidth || 840), H = 300;
+    const m = { top: 12, right: 8, bottom: 26, left: 46 };
+    const iw = W - m.left - m.right, ih = H - m.top - m.bottom;
+    const { top, step } = niceTicks(Math.max(...rows.map(val)));
+    const y = v => m.top + ih - (v / top) * ih;
+    const slot = iw / rows.length;
+    const gap = Math.min(2, slot * 0.25);
+    const bw = Math.max(1, slot - gap);
+    const fmtTick = v => chartMetric === 'km' ? `${+v.toFixed(1)} km` : `${+v.toFixed(1)} h`;
+
+    let svg = '';
+    for (let v = 0; v <= top + 1e-9; v += step) {
+      svg += `<line class="${v === 0 ? 'axis' : 'grid'}" x1="${m.left}" x2="${W - m.right}" y1="${y(v)}" y2="${y(v)}"/>`;
+      svg += `<text class="tick" x="${m.left - 6}" y="${y(v) + 4}" text-anchor="end">${fmtTick(v)}</text>`;
+    }
+
+    // X labels: every month for months; for weeks, the first week of each month.
+    let lastMonth = -1;
+    rows.forEach((r, i) => {
+      let label = null;
+      if (currentView === 'months') label = r.label;
+      else {
+        const thu = new Date(r.date.getFullYear(), r.date.getMonth(), r.date.getDate() + 3);
+        if (thu.getMonth() !== lastMonth) { lastMonth = thu.getMonth(); label = monthNames[lastMonth]; }
+      }
+      if (label && currentView !== 'months' && W < 600 && lastMonth % 2 === 1) label = null;
+      if (label && currentView === 'months' && W < 600 && i % 2 === 1) label = null;
+      if (label) svg += `<text class="tick" x="${m.left + i * slot + slot / 2}" y="${H - 8}" text-anchor="middle">${label}</text>`;
+    });
+
+    rows.forEach((r, i) => {
+      const x = m.left + i * slot + gap / 2;
+      const h = Math.max(0, m.top + ih - y(val(r)));
+      const rad = Math.min(4, bw / 2, h);
+      const yTop = m.top + ih - h;
+      // Bar with rounded top corners, anchored flat on the baseline.
+      const bar = h > 0
+        ? `<path class="bar" id="bar-${i}" d="M${x},${m.top + ih} V${yTop + rad} Q${x},${yTop} ${x + rad},${yTop} H${x + bw - rad} Q${x + bw},${yTop} ${x + bw},${yTop + rad} V${m.top + ih} Z"/>`
+        : '';
+      svg += `<rect class="hit" data-i="${i}" x="${m.left + i * slot}" y="${m.top}" width="${slot}" height="${ih}"/>${bar}`;
+    });
+
+    wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${unit} volume chart">${svg}</svg><div class="chart-tip" id="chartTip"></div>`;
+
+    const tip = document.getElementById('chartTip');
+    const svgEl = wrap.querySelector('svg');
+    wrap.querySelectorAll('.hit').forEach(el => {
+      el.addEventListener('mouseenter', () => {
+        const i = Number(el.dataset.i), r = rows[i];
+        wrap.querySelectorAll('.bar.hover').forEach(b => b.classList.remove('hover'));
+        document.getElementById('bar-' + i)?.classList.add('hover');
+        tip.innerHTML = `<b>${r.title}</b><br>${r.count || 0} workouts · ${fmtKm(r.km)} · ${fmtHours(r.hours)}`;
+        const scale = svgEl.clientWidth / W;
+        tip.style.left = Math.min(Math.max((m.left + i * slot + slot / 2) * scale, 90), svgEl.clientWidth - 90) + 'px';
+        tip.style.top = (y(val(r)) * scale) + 'px';
+        tip.style.display = 'block';
+      });
+    });
+    svgEl.addEventListener('mouseleave', () => {
+      tip.style.display = 'none';
+      wrap.querySelectorAll('.bar.hover').forEach(b => b.classList.remove('hover'));
+    });
+  }
+
   function closeMonth() {
     document.getElementById('monthOverlay').classList.remove('visible');
   }
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closeMonth();
+    if (e.key === 'Escape') { closeMonth(); closeChart(); }
   });
 
   function setView(v) {
