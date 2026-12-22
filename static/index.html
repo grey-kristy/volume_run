@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Training Volume Tracker</title>
-  <link rel="icon" type="image/png" sizes="32x32" href="/run-volume-v-green-32.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/run-volume-v-orange-32.png">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -173,6 +173,29 @@
       color: #6b7280;
       font-variant-numeric: tabular-nums;
     }
+
+    .week-sync {
+      flex-shrink: 0;
+      margin-left: 10px;
+      border: 1px solid #d1d5db;
+      background: #fff;
+      color: #6b7280;
+      border-radius: 6px;
+      width: 26px;
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .week-sync svg { width: 14px; height: 14px; }
+    /* Only the opened week shows its sync button; hidden ones keep their space so bars don't shift. */
+    .week-sync { visibility: hidden; }
+    .week-block:has(.toggle.open) .week-sync { visibility: visible; }
+    .week-sync:hover { border-color: #2563eb; color: #2563eb; }
+    .week-sync:disabled { color: #9ca3af; border-color: #e5e7eb; cursor: default; }
+    .week-sync:disabled svg { animation: spin 0.9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
 
     .val.secondary { color: #6b7280; font-weight: 400; }
 
@@ -551,6 +574,30 @@
     return fmtPace(a.duration_s, a.km);
   }
 
+  // Refresh icon (Lucide "refresh-cw", ISC license).
+  const syncIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>';
+
+  async function syncWeek(isoWeek, btn) {
+    btn.disabled = true;
+    setStatus('Syncing week ' + fmtWeek(isoWeek) + '…');
+    const wasOpen = expandedWeek === isoWeek;
+    try {
+      const res = await fetch('/api/sync-week?week=' + isoWeek);
+      const d = await res.json();
+      if (d.error) {
+        setStatus(d.error, true);
+        return;
+      }
+      setStatus(`Week of ${fmtWeek(isoWeek)} synced: ${d.synced} workout${d.synced === 1 ? '' : 's'}.`);
+      await fetchData();
+      if (wasOpen) toggleDetail(isoWeek);
+    } catch (e) {
+      setStatus('Sync failed: ' + e.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   async function toggleDetail(isoWeek) {
     const detail = document.getElementById('detail-' + isoWeek);
     const toggle = document.getElementById('toggle-' + isoWeek);
@@ -745,6 +792,7 @@
           <span class="val">${fmtKm(row.km)}</span>
           <span class="val secondary">${fmtHours(row.hours)}</span>
           <div class="bar-wrap"><div class="bar-fill" style="width:${pct}%"></div></div>
+          <button class="week-sync" onclick="event.stopPropagation(); syncWeek('${row.week}', this)" title="Sync this week from Garmin" aria-label="Sync this week">${syncIcon}</button>
         </div>
         <div class="detail" id="detail-${row.week}"></div>
       </div>`;

@@ -80,6 +80,29 @@ func migrate(db *sql.DB) error {
 	return err
 }
 
+// WeekStart returns the Monday 00:00 (UTC-labelled local time) of an ISO week label like "2026-W45".
+func WeekStart(label string) (time.Time, error) {
+	return weekStart(label)
+}
+
+// ReplaceWeek deletes every stored activity of the given ISO week and inserts
+// activities in its place, so renamed and deleted workouts are picked up.
+func (s *Store) ReplaceWeek(week string, activities []model.Activity) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.Exec(`DELETE FROM activities WHERE week = ?`, week); err != nil {
+		return fmt.Errorf("delete week %s: %w", week, err)
+	}
+	if err := insertActivities(tx, activities); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *Store) Upsert(activities []model.Activity) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -87,6 +110,13 @@ func (s *Store) Upsert(activities []model.Activity) error {
 	}
 	defer tx.Rollback()
 
+	if err := insertActivities(tx, activities); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func insertActivities(tx *sql.Tx, activities []model.Activity) error {
 	stmt, err := tx.Prepare(`
 		INSERT OR REPLACE INTO activities (id, name, sport, type_key, started_at, week, distance_km, duration_s, avg_hr, max_hr)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -102,7 +132,7 @@ func (s *Store) Upsert(activities []model.Activity) error {
 			return fmt.Errorf("upsert %s: %w", a.ID, err)
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // MaxStartedAt returns the most recent activity start time, or zero time if the table is empty.

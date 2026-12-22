@@ -38,6 +38,7 @@ func main() {
 	mux.HandleFunc("/api/months", handlers.Months(st))
 	mux.HandleFunc("/api/month", handlers.Month(st))
 	mux.HandleFunc("/api/sync", handlers.Sync(st, gc))
+	mux.HandleFunc("/api/sync-week", handlers.SyncWeek(st, gc))
 	mux.HandleFunc("/api/activities", handlers.Activities(st))
 
 	log.Printf("listening on %s", *addr)
